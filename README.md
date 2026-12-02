@@ -322,6 +322,17 @@ trace: false
 correlation-id: aaaa0000-bb11-2222-33cc-444444dddddd
 ```
 
+### NuGet Configuration
+The action installs signing dependencies using the .NET SDK. By default, it uses an isolated NuGet configuration that restores only from `https://www.nuget.org/api/v2/`, ignoring machine and repository package sources.
+
+To use your own package sources, provide a NuGet.Config file:
+
+```yaml
+nuget-config-path: ${{ github.workspace }}\NuGet.Config
+```
+
+The file must exist on the runner before signing. It is used only when signing dependencies need to be installed; it does not change the PowerShell Gallery source used to install the ArtifactSigning module. Already installed or cached dependencies are reused.
+
 ## Best Practices
 ### ClickOnce
 Generally you will want to sign an entire package and all its contents i.e. the deployment manifest (`.application` or `.vsto`), application manifest (`.exe.manifest` or `.dll.manifest`) and the underlying `.exe` and `.dll` files themselves. To do this, ensure that the entire contents of the package are available (i.e. the whole `publish` folder from your build) and pass the deployment manifest (`.application` or `.vsto`) as the file to sign - the rest of the files will be detected and signed in the proper order automatically.
