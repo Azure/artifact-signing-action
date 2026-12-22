@@ -406,6 +406,47 @@ if ((Get-InstalledModule -Name PowerShellGet -MinimumVersion 2.2.1 -ErrorAction 
 }
 ```
 
+## Troubleshooting
+When signing fails, the last error SignTool prints is often not the cause. Search the log above it for the response from the Artifact Signing service:
+
+```text
+Submitting digest for signing...
+OperationId 00000000-0000-0000-0000-000000000000: InProgress
+...
+{"operationId":"00000000-0000-0000-0000-000000000000","status":"Failed","signature":null,"signingCertificate":null,"counterSignature":null}
+Error information: "Error: SignerSign() failed." (-2147024885/0x8007000b)
+SignTool Error: An unexpected internal error has occurred.
+```
+
+### The service returned `"status":"Failed"`
+The request authenticated and the service accepted the digest, but it declined to sign it, so no signature came back. SignTool then reports a generic error: `0x80004005` has been seen for executables and `0x8007000b` for MSIX packages. Here `0x8007000b` does not mean a publisher mismatch. Changing the workflow, the files or the SignTool version will not help.
+
+- Check that the Azure subscription is `Enabled`, that the certificate profile is `Active`, and that its identity validation is `Completed`.
+- If the subscription was recently disabled and then re-enabled, every request can fail this way until the account is fixed on the service side. Open an issue or a support request. See [#166](https://github.com/Azure/artifact-signing-action/issues/166), [#170](https://github.com/Azure/artifact-signing-action/issues/170) and [#175](https://github.com/Azure/artifact-signing-action/issues/175).
+- When you report the problem, include the operation IDs and their UTC times from the log, as described in [Reporting a problem](#reporting-a-problem).
+
+### `401 Unauthorized` or `403 Forbidden`
+The request was rejected before signing. Check that the identity used by the workflow holds the `Artifact Signing Certificate Profile Signer` role on the account or certificate profile, and that the subscription is not disabled.
+
+### `0x8007000b` when the operation did not fail
+If the operation did not end in `"status":"Failed"`, the response includes a signature. If SignTool still fails with `0x8007000b` on an MSIX or APPX package, the `Publisher` in the package manifest does not exactly match the subject of the signing certificate. To read the subjects of the active certificates, run:
+
+```bash
+az rest --method get \
+  --url "https://management.azure.com/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.CodeSigning/codeSigningAccounts/<account>/certificateProfiles/<profile>?api-version=2024-09-30-preview" \
+  --query "properties.certificates[?status=='Active'].subjectName"
+```
+
+### Reporting a problem
+Include the following, and keep subscription and tenant IDs out of public issues:
+
+- The operation IDs (`OperationId ...` lines) and the UTC time of each attempt.
+- The account region, SKU and certificate profile type.
+- The `correlation-id` value, if you set one.
+- The action version from your workflow, and the `Microsoft.ArtifactSigning.Client` and SignTool versions printed in the log.
+
+An empty result from `SignTransactions` diagnostic logs sent to a Log Analytics workspace does not mean that the request never reached the service. See [#57](https://github.com/Azure/artifact-signing-action/issues/57).
+
 ## Contributing
 This project welcomes contributions and suggestions.  Most contributions require you to agree to a
 Contributor License Agreement (CLA) declaring that you have the right to, and actually do, grant us
